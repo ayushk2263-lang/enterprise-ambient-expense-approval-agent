@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Expense Approval Dashboard</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* CSS Design System Tokens */
+    :root[data-theme="dark"] {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-tertiary: #334155;
+      
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-tertiary: #64748b;
+      
+      --border-color: #334155;
+      --accent-color: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.15);
+      
+      --success: #10b981;
+      --success-bg: rgba(16, 185, 129, 0.1);
+      
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.1);
+      
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.1);
+      
+      --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.3);
+      --glass-bg: rgba(30, 41, 59, 0.7);
+      --glass-border: rgba(255, 255, 255, 0.05);
+    }
+    
+    :root[data-theme="light"] {
+      --bg-primary: #f8fafc;
+      --bg-secondary: #ffffff;
+      --bg-tertiary: #f1f5f9;
+      
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-tertiary: #94a3b8;
+      
+      --border-color: #e2e8f0;
+      --accent-color: #4f46e5;
+      --accent-glow: rgba(79, 70, 229, 0.08);
+      
+      --success: #059669;
+      --success-bg: rgba(5, 150, 105, 0.08);
+      
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.08);
+      
+      --warning: #d97706;
+      --warning-bg: rgba(217, 119, 6, 0.08);
+      
+      --card-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05);
+      --glass-bg: rgba(255, 255, 255, 0.8);
+      --glass-border: rgba(15, 23, 42, 0.05);
+    }
+    
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+    }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+    }
+    
+    /* Layout Structure */
+    .sidebar {
+      width: 260px;
+      background-color: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      flex-shrink: 0;
+    }
+    
+    .main-content {
+      flex-grow: 1;
+      padding: 40px;
+      max-width: 1400px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    
+    /* Sidebar Details */
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1.25rem;
+      color: var(--text-primary);
+      margin-bottom: 40px;
+    }
+    
+    .brand svg {
+      width: 32px;
+      height: 32px;
+      color: var(--accent-color);
+    }
+    
+    .nav-links {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    
+    .nav-item:hover, .nav-item.active {
+      color: var(--text-primary);
+      background-color: var(--bg-tertiary);
+    }
+    
+    .nav-item svg {
+      width: 20px;
+      height: 20px;
+    }
+    
+    .nav-item.active svg {
+      color: var(--accent-color);
+    }
+    
+    /* Header Area */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 32px;
+    }
+    
+    .page-title {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    
+    /* Theme Toggle */
+    .theme-toggle {
+      background: none;
+      border: 1px solid var(--border-color);
+      padding: 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .theme-toggle:hover {
+      background-color: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+    
+    .theme-toggle svg {
+      width: 20px;
+      height: 20px;
+    }
+    
+    /* Metric Cards Section */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+    
+    .metric-card {
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    .metric-label {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    
+    .metric-value {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+    
+    /* Section Title */
+    .section-header {
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .section-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    
+    .section-badge {
+      background-color: var(--accent-glow);
+      color: var(--accent-color);
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    
+    /* Expense Request Cards Grid */
+    .requests-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+      gap: 24px;
+    }
+    
+    .expense-card {
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: var(--card-shadow);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
+    }
+    
+    .expense-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.15), var(--card-shadow);
+      border-color: var(--accent-color);
+    }
+    
+    /* Expense Card Header (Avatar + Submitter) */
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    
+    .submitter-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background-color: var(--accent-glow);
+      color: var(--accent-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.875rem;
+      text-transform: uppercase;
+      border: 1px solid var(--border-color);
+    }
+    
+    .submitter-email {
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+    
+    .expense-date {
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+    }
+    
+    /* Card Body (Amount + Category + Description) */
+    .expense-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-grow: 1;
+    }
+    
+    .expense-amount-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    
+    .amount {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    
+    .category-tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    
+    /* Pastel colors for categories */
+    .category-meals { background-color: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+    .category-travel { background-color: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+    .category-supplies { background-color: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .category-entertainment { background-color: rgba(139, 92, 246, 0.15); color: #8b5cf6; }
+    .category-marketing { background-color: rgba(236, 72, 153, 0.15); color: #ec4899; }
+    
+    .description {
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    
+    /* Risk Section */
+    .risk-section {
+      background-color: var(--bg-tertiary);
+      border-radius: 10px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    
+    .risk-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    
+    .risk-label {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    
+    .risk-summary {
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      font-style: italic;
+    }
+    
+    .risk-badge {
+      font-size: 0.875rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    
+    .risk-badge.low { background-color: var(--success-bg); color: var(--success); }
+    .risk-badge.medium { background-color: var(--warning-bg); color: var(--warning); }
+    .risk-badge.high { background-color: var(--danger-bg); color: var(--danger); }
+    
+    /* Action Buttons */
+    .action-row {
+      display: flex;
+      gap: 12px;
+      margin-top: auto;
+    }
+    
+    .btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      cursor: pointer;
+      text-align: center;
+      background: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    
+    .btn-approve {
+      border: 1px solid var(--success);
+      color: var(--success);
+    }
+    
+    .btn-approve:hover {
+      background-color: var(--success);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+    }
+    
+    .btn-reject {
+      border: 1px solid var(--danger);
+      color: var(--danger);
+    }
+    
+    .btn-reject:hover {
+      background-color: var(--danger);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
+    }
+    
+    /* Stamp UI for Approved/Rejected simulation */
+    .card-stamp {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-12deg);
+      border: 3px solid var(--success);
+      color: var(--success);
+      padding: 8px 16px;
+      font-size: 1.5rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      border-radius: 8px;
+      background-color: var(--bg-secondary);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      display: none;
+      z-index: 10;
+    }
+    
+    .expense-card.approved {
+      opacity: 0.65;
+    }
+    .expense-card.approved .card-stamp.stamp-approved {
+      display: block;
+    }
+    
+    .expense-card.rejected {
+      opacity: 0.65;
+    }
+    .expense-card.rejected .card-stamp.stamp-rejected {
+      display: block;
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    
+    /* Interactive Toast Notifications */
+    .toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 1000;
+    }
+    
+    .toast {
+      background-color: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-left: 4px solid var(--accent-color);
+      padding: 16px;
+      border-radius: 8px;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+      color: var(--text-primary);
+      font-size: 0.875rem;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transform: translateY(20px);
+      opacity: 0;
+      animation: slideIn 0.3s forwards;
+    }
+    
+    @keyframes slideIn {
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar">
+    <div class="brand">
+      <svg fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.546 1.16 3.74.322 4.29-1.547.69-2.355-1.258-4.709-3.79-4.845-2.48-.132-4.36-2.507-3.45-4.91.555-1.464 2.24-2.224 3.79-1.547.88.384 1.008.825 1.008.825m0-4v1m0 16v1" />
+      </</svg>
+      <span>FinShield</span>
+    </div>
+    
+    <nav>
+      <ul class="nav-links">
+        <li>
+          <a class="nav-item active">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z" />
+            </svg>
+            <span>Overview</span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-item">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+            </svg>
+            <span>Approvals</span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-item">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <span>Analytics</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </aside>
+
+  <!-- Main Content Area -->
+  <main class="main-content">
+    <header class="header">
+      <h1 class="page-title">Expense Approval Dashboard</h1>
+      
+      <div class="controls">
+        <button class="theme-toggle" id="themeBtn" title="Toggle Light/Dark Theme">
+          <!-- Sun Icon -->
+          <svg id="sunIcon" style="display:none;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707.707M12 8a4 4 0 100 8 4 4 0 000-8z" />
+          </svg>
+          <!-- Moon Icon -->
+          <svg id="moonIcon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    
+    <!-- Metrics Widgets Row -->
+    <section class="metrics-grid">
+      <div class="metric-card">
+        <span class="metric-label">Pending Reviews</span>
+        <span class="metric-value" id="pendingCount">0</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Auto-Approved Today</span>
+        <span class="metric-value" id="autoApprovedCount">--</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Average Risk Score</span>
+        <span class="metric-value" id="avgRiskScore">0.0</span>
+      </div>
+    </section>
+    
+    <!-- Pending Requests List Section -->
+    <section>
+      <div class="section-header">
+        <h2 class="section-title">Pending Requests</h2>
+        <span class="section-badge" id="badgeCount">0 Pending</span>
+      </div>
+      
+      <div class="requests-grid" id="requestsGrid">
+        <!-- Dynamic content will be inserted here -->
+      </div>
+    </section>
+  </main>
+  
+  <!-- Toasts Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Interactive Scripts -->
+  <script>
+    // Theme toggler
+    const themeBtn = document.getElementById("themeBtn");
+    const sunIcon = document.getElementById("sunIcon");
+    const moonIcon = document.getElementById("moonIcon");
+    const htmlElement = document.documentElement;
+    
+    themeBtn.addEventListener("click", () => {
+      const currentTheme = htmlElement.getAttribute("data-theme");
+      if (currentTheme === "dark") {
+        htmlElement.setAttribute("data-theme", "light");
+        sunIcon.style.display = "none";
+        moonIcon.style.display = "block";
+      } else {
+        htmlElement.setAttribute("data-theme", "dark");
+        sunIcon.style.display = "block";
+        moonIcon.style.display = "none";
+      }
+    });
+    
+    // Toast factory
+    function showToast(message, type = 'info') {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      toast.className = 'toast';
+      if (type === 'success') {
+        toast.style.borderLeftColor = 'var(--success)';
+      } else if (type === 'danger') {
+        toast.style.borderLeftColor = 'var(--danger)';
+      }
+      
+      toast.innerHTML = `
+        <svg style="width:20px; height:20px; flex-shrink:0;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>${message}</span>
+      `;
+      
+      container.appendChild(toast);
+      
+      // Auto dismiss
+      setTimeout(() => {
+        toast.style.animation = "none";
+        toast.offsetHeight; // trigger reflow
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity 0.3s ease";
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // Fetch and render pending requests
+    async function fetchPendingRequests() {
+      const grid = document.getElementById("requestsGrid");
+      grid.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-secondary);">
+          <div class="loading-spinner" style="margin: 0 auto 16px; border: 4px solid var(--border-color); border-top: 4px solid var(--accent-color); border-radius: 50%; width: 36px; height: 36px; animation: spin 1s linear infinite;"></div>
+          Loading pending requests...
+        </div>
+      `;
+
+      try {
+        const response = await fetch("/api/pending");
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const requests = await response.json();
+        renderRequests(requests);
+      } catch (error) {
+        console.error("Failed to fetch pending requests:", error);
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--danger); border: 1px dashed var(--danger); border-radius: 12px; background-color: var(--danger-bg);">
+            Failed to load pending requests: ${error.message}
+          </div>
+        `;
+        showToast("Error loading pending requests", "danger");
+      }
+    }
+
+    function renderRequests(requests) {
+      const grid = document.getElementById("requestsGrid");
+      const pendingCountEl = document.getElementById("pendingCount");
+      const badgeCountEl = document.getElementById("badgeCount");
+      const avgRiskScoreEl = document.getElementById("avgRiskScore");
+
+      // Update counters
+      const count = requests.length;
+      pendingCountEl.innerText = count;
+      badgeCountEl.innerText = `${count} Pending`;
+
+      if (count === 0) {
+        avgRiskScoreEl.innerText = "0.0";
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 60px 40px; color: var(--text-secondary); border: 2px dashed var(--border-color); border-radius: 16px; background-color: var(--bg-secondary);">
+            <svg style="width: 48px; height: 48px; margin-bottom: 16px; color: var(--text-tertiary);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <h3>All Caught Up!</h3>
+            <p style="margin-top: 8px; font-size: 0.9rem;">No expense reports are currently awaiting manual approval.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Compute average risk score
+      let totalRisk = 0;
+      requests.forEach(r => {
+        totalRisk += Number(r.risk_score) || 0;
+      });
+      const avgRisk = (totalRisk / count).toFixed(1);
+      avgRiskScoreEl.innerText = avgRisk;
+
+      // Render cards
+      grid.innerHTML = "";
+      requests.forEach(r => {
+        const initials = r.submitter.split("@")[0].substring(0, 2).toLowerCase();
+        
+        // Determine category tag class
+        let catClass = "category-travel";
+        const cat = r.category.toLowerCase();
+        if (cat.includes("meal") || cat.includes("food") || cat.includes("restaurant")) {
+          catClass = "category-meals";
+        } else if (cat.includes("suppl") || cat.includes("office") || cat.includes("software")) {
+          catClass = "category-supplies";
+        } else if (cat.includes("entertain") || cat.includes("club") || cat.includes("fun")) {
+          catClass = "category-entertainment";
+        } else if (cat.includes("market") || cat.includes("ad") || cat.includes("promo")) {
+          catClass = "category-marketing";
+        }
+
+        // Determine risk badge class
+        let riskClass = "low";
+        if (r.risk_score >= 8 || r.security_alert) {
+          riskClass = "high";
+        } else if (r.risk_score >= 5) {
+          riskClass = "medium";
+        }
+
+        const card = document.createElement("div");
+        card.className = "expense-card";
+        card.id = `card-${r.session_id}`;
+
+        // Header warning styles for security alerts
+        let riskStyle = "";
+        let riskLabelHtml = `<span class="risk-label">Risk Auditor Score</span>`;
+        if (r.security_alert) {
+          riskStyle = `style="border: 1px solid var(--danger);"`;
+          riskLabelHtml = `<span class="risk-label" style="color: var(--danger); font-weight: 600;">🚨 SECURITY THREAT</span>`;
+        }
+
+        const avatarStyle = r.security_alert ? `style="background-color: var(--danger-bg); color: var(--danger);"` : "";
+
+        card.innerHTML = `
+          <div class="card-stamp stamp-approved">Approved</div>
+          <div class="card-stamp stamp-rejected">Rejected</div>
+          
+          <div class="card-header">
+            <div class="submitter-info">
+              <div class="avatar" ${avatarStyle}>${initials}</div>
+              <div>
+                <div class="submitter-email">${r.submitter}</div>
+                <div class="expense-date">Date: ${r.date}</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="expense-body">
+            <div class="expense-amount-row">
+              <span class="amount">$${Number(r.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+              <span class="category-tag ${catClass}">${r.category}</span>
+            </div>
+            <p class="description">${r.description}</p>
+          </div>
+          
+          <div class="risk-section" ${riskStyle}>
+            <div class="risk-info">
+              ${riskLabelHtml}
+              <span class="risk-summary">${r.summary || "No immediate risk factors."}</span>
+            </div>
+            <span class="risk-badge ${riskClass}">
+              <span>${r.risk_score}</span>/10
+            </span>
+          </div>
+          
+          <div class="action-row">
+            <button class="btn btn-approve" onclick="submitDecision('${r.session_id}', 'approve', '${r.submitter}')">
+              <span class="btn-text">Approve</span>
+              <span class="btn-spinner" style="display:none; border: 2px solid currentColor; border-top: 2px solid transparent; border-radius: 50%; width: 12px; height: 12px; animation: spin 1s linear infinite;"></span>
+            </button>
+            <button class="btn btn-reject" onclick="submitDecision('${r.session_id}', 'reject', '${r.submitter}')">
+              <span class="btn-text">Reject</span>
+              <span class="btn-spinner" style="display:none; border: 2px solid currentColor; border-top: 2px solid transparent; border-radius: 50%; width: 12px; height: 12px; animation: spin 1s linear infinite;"></span>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function submitDecision(sessionId, action, submitter) {
+      const card = document.getElementById(`card-${sessionId}`);
+      if (!card) return;
+
+      const buttons = card.querySelectorAll(".btn");
+      const activeBtn = action === 'approve' ? card.querySelector(".btn-approve") : card.querySelector(".btn-reject");
+      const btnText = activeBtn.querySelector(".btn-text");
+      const btnSpinner = activeBtn.querySelector(".btn-spinner");
+
+      // Disable buttons and show loading spinner
+      buttons.forEach(btn => btn.disabled = true);
+      if (btnText) btnText.style.display = "none";
+      if (btnSpinner) btnSpinner.style.display = "inline-block";
+
+      try {
+        const response = await fetch(`/api/${action}/${sessionId}`, {
+          method: "POST"
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        // Apply stamp effect visually
+        card.classList.add(action === 'approve' ? 'approved' : 'rejected');
+        showToast(`${action === 'approve' ? 'Approved' : 'Rejected'} expense from ${submitter}`, action === 'approve' ? 'success' : 'danger');
+
+        // Refresh dashboard after a short delay to let the animation play
+        setTimeout(() => {
+          fetchPendingRequests();
+        }, 1000);
+
+      } catch (error) {
+        console.error(`Failed to ${action} session:`, error);
+        showToast(`Failed to ${action} expense: ${error.message}`, "danger");
+        
+        // Reset button states
+        buttons.forEach(btn => btn.disabled = false);
+        if (btnText) btnText.style.display = "inline-block";
+        if (btnSpinner) btnSpinner.style.display = "none";
+      }
+    }
+
+    // Add keyframes spin to the stylesheet
+    const style = document.createElement("style");
+    style.innerHTML = `
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+    `;
+    document.head.appendChild(style);
+
+    // Initial load
+    window.addEventListener("DOMContentLoaded", fetchPendingRequests);
+  </script>
+</body>
+</html>
