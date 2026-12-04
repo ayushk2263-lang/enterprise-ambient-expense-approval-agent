@@ -132,13 +132,17 @@ class WorkerSettings(BaseSettings):
         This is the *only* supported way to make ADK create its tables inside
         ``adk``; it is applied to every pooled connection by SQLAlchemy.
         """
-        return {
+        args: dict[str, object] = {
             "server_settings": {
                 "search_path": self.adk_schema,
                 "application_name": "expensiq-agent-worker",
                 "timezone": "UTC",
             }
         }
+        lowered = self.agent_session_database_url.lower()
+        if "sslmode=require" in lowered or "ssl=require" in lowered:
+            args["ssl"] = "require"
+        return args
 
     def require_shared_secret(self) -> str:
         if not self.worker_shared_secret:

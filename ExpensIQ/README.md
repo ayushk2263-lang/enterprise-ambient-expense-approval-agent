@@ -7,14 +7,15 @@ existing Google ADK expense approval agent. The agent is reused **unmodified**: 
 authentication, role-based dashboards, PostgreSQL persistence, receipt handling, policy
 configuration, analytics and audit history around it.
 
-> **Status: Phase 6 — approvals, security hardening and full frontend.** Authentication,
-> expense workflows, the approval queue and review workspace, analytics, policies, employee and
-> department administration, audit history, notifications and settings are all backed by real
-> API data. Rate limiting, refresh-token retention, receipt scanning, PII minimization and
-> fail-closed Pub/Sub authentication are implemented; see [SECURITY.md](docs/SECURITY.md) for the
-> controls and for the deployment restrictions that are still open (notably: no production-grade
-> anti-virus provider, and the `local` receipt scanner is heuristic only). Real Gemini/ADK runs
-> and Docker builds were **not** executed in this environment (no credentials, no Docker).
+> **Status: Phase 14.1 — final release candidate.** Authentication, expense workflows,
+> approval queue and review workspace, analytics, policies, policy simulator and version
+> history, finance intelligence (duplicate/split detection, risk flags), employee and department
+> administration, audit history, notifications and settings are all backed by real API data.
+> Rate limiting, refresh-token retention, ClamAV receipt scanning (fail-closed), PII
+> minimization and fail-closed Pub/Sub authentication are implemented. See
+> [FINAL_RELEASE_CHECKLIST.md](docs/FINAL_RELEASE_CHECKLIST.md) for verified vs. environmental
+> blockers. Real Gemini/ADK runs and Docker builds were **not** executed in this environment
+> (no credentials, no Docker).
 
 ---
 

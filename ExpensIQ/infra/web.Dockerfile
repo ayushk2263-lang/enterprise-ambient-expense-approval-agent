@@ -4,10 +4,8 @@
 
 FROM node:22-alpine AS deps
 WORKDIR /app
-COPY frontend/package.json ./
-# No lockfile is committed yet (dependencies were not installed in Phase 3).
-# `npm install` is used until `npm ci` becomes possible with a committed lockfile.
-RUN npm install
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 
 FROM deps AS dev
 COPY frontend/ ./

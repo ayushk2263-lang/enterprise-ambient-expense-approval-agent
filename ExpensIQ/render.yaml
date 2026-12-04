@@ -1,0 +1,102 @@
+# Render Blueprint — ExpensIQ external deployment.
+# Review pricing and free-tier limits before applying.
+#
+# Paths below are relative to the REPOSITORY ROOT (Render always resolves
+# dockerfilePath/dockerContext against the repo root, not this file's location).
+# This blueprint lives at ExpensIQ/render.yaml; point Render at that path when
+# creating the Blueprint.
+
+services:
+  - type: web
+    name: expensiq-api
+    env: docker
+    dockerfilePath: ./ExpensIQ/infra/api.Dockerfile
+    dockerContext: ./ExpensIQ/backend
+    plan: starter
+    disk:
+      name: expensiq-uploads
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: AGENT_SESSION_DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: expensiq-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AGENT_WORKER_SECRET
+        generateValue: true
+      - key: AGENT_CLIENT
+        value: tier_b
+      - key: AGENT_WORKER_URL
+        value: http://expensiq-agent-worker:8100
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: "none"
+      - key: RECEIPT_SCANNING_BACKEND
+        value: clamav
+      - key: RECEIPT_SCANNER_HOST
+        value: expensiq-clamav
+      - key: RECEIPT_SCANNER_PORT
+        value: "3310"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: TRUSTED_PROXIES
+        value: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      - key: UPLOAD_STORAGE_BACKEND
+        value: local
+      - key: UPLOAD_LOCAL_DIR
+        value: /var/data/uploads
+      - key: DOCS_ENABLED
+        value: "false"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_BACKEND
+        value: redis
+      - key: PUBSUB_PUSH_REQUIRE_AUTH
+        value: "true"
+
+  - type: pserv
+    name: expensiq-agent-worker
+    env: docker
+    dockerfilePath: ./ExpensIQ/infra/worker.Dockerfile
+    dockerContext: .
+    plan: starter
+    envVars:
+      - key: ADK_SCHEMA
+        value: adk
+      - key: AGENT_WORKER_SECRET
+        fromService:
+          type: web
+          name: expensiq-api
+          envVarKey: AGENT_WORKER_SECRET
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ORIGINAL_AGENT_ROOT
+        value: /original
+      - key: GOOGLE_GENAI_USE_VERTEXAI
+        value: "false"
+      - key: GOOGLE_CLOUD_LOCATION
+        value: global
+
+  - type: pserv
+    name: expensiq-clamav
+    env: docker
+    plan: standard
+    image:
+      url: docker.io/clamav/clamav@sha256:55e069d518bf0306ed598f1b8a3c686ec48dfa58361af2515ecc95df1ae0e9a8
+
+redis:
+  - name: expensiq-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru

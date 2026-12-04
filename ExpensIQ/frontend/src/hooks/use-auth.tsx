@@ -59,9 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
+    } catch {
+      // The server may be unreachable, but the local session must still end.
     } finally {
-      queryClient.removeQueries();
       queryClient.setQueryData(meQueryKey, null);
+      queryClient.removeQueries({ predicate: (query) => query.queryKey !== meQueryKey });
     }
   }, [queryClient]);
 

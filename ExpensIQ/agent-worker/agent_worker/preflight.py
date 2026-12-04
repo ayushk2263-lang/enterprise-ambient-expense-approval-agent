@@ -165,12 +165,16 @@ async def check_database(settings: WorkerSettings) -> list[Check]:
     except ImportError:
         return [Check("database", "fail", "asyncpg is not installed in the worker environment")]
 
+    connect_kwargs = {
+        "dsn": plain_dsn(settings.agent_session_database_url),
+        "timeout": 5,
+        "server_settings": {"search_path": settings.adk_schema},
+    }
+    lowered = settings.agent_session_database_url.lower()
+    if "sslmode=require" in lowered or "ssl=require" in lowered:
+        connect_kwargs["ssl"] = "require"
     try:
-        connection = await asyncpg.connect(
-            dsn=plain_dsn(settings.agent_session_database_url),
-            timeout=5,
-            server_settings={"search_path": settings.adk_schema},
-        )
+        connection = await asyncpg.connect(**connect_kwargs)
     except Exception as exc:  # noqa: BLE001
         return [Check("database", "fail", f"cannot connect: {type(exc).__name__}: {exc}")]
 

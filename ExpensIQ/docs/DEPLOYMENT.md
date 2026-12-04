@@ -178,7 +178,7 @@ OIDC, but `PUBSUB_PUSH_REQUIRE_AUTH` cannot be disabled in production. See
 | Startup with DB down | API still starts and answers `/health`; readiness reports `down` (avoids restart loops that hide the real fault) |
 | Rate limits | Redis-backed in production (`RATE_LIMIT_BACKEND=redis`); login, refresh, expense write, upload, admin and ingestion classes return `429` + `Retry-After` |
 | Retention jobs | Refresh-token purge and agent-session pruning run hourly inside the API process (`app/workers/retention.py`); with several replicas they run per replica, which is safe (idempotent batched deletes) but noisy in logs |
-| Receipt scanning | `local` heuristic scanner only; production must add a real anti-virus provider or accept that restriction in writing |
+| Receipt scanning | ClamAV (`clamd`) via `RECEIPT_SCANNING_BACKEND=clamav`; daemon is a private Compose service with persisted signatures and readiness gating |
 | Rollback | redeploy the previous image; migrations are forward-only (write a new revision to revert) |
 
 ---
@@ -199,3 +199,13 @@ OIDC, but `PUBSUB_PUSH_REQUIRE_AUTH` cannot be disabled in production. See
 
 Treat the Compose files and Dockerfiles as reviewed-but-unverified until they are built once in an
 environment with Docker.
+
+## Phase 8 deployment notes
+
+- ClamAV: use the digest-pinned reference in
+  `infra/docker-compose.prod.yml`. Runtime verification (pull, EICAR, clean file,
+  timeout, disconnect) is NOT RUN in this environment because Docker is
+  unavailable.
+- Playwright E2E is NOT RUN in this environment because the Chromium binary
+  cannot load `libglib-2.0.so.0` (no root to install OS packages). Unit,
+  typecheck, and production build checks pass.

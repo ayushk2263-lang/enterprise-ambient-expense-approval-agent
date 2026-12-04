@@ -17,9 +17,13 @@ from app.schemas.policies import (
     PolicyCreate,
     PolicyEvaluationRequest,
     PolicyRead,
+    PolicySimulationRequest,
+    PolicySimulationResponse,
     PolicyUpdate,
+    SimulationOutcome,
 )
 from app.services import policies as policy_service
+from app.services import policy_versions as policy_version_service
 from app.services.context import Actor
 
 router = APIRouter(prefix="/policies", tags=["policies"])
@@ -114,3 +118,66 @@ async def deactivate_policy(
 ) -> PolicyRead:
     policy = await policy_service.deactivate_policy(session, actor, policy_id)
     return PolicyRead.model_validate(policy)
+
+
+@router.post("/simulate", response_model=PolicySimulationResponse)
+async def simulate_policy(
+    payload: PolicySimulationRequest,
+    actor: Actor = Depends(get_actor),
+    session: AsyncSession = Depends(get_session),
+) -> PolicySimulationResponse:
+    actor.require_role("finance_admin", "manager")
+    policy_id, outcomes = await policy_service.simulate_policy(
+        session, actor, payload.policy_id, payload.scenarios
+    )
+    auto = sum(1 for o in outcomes if o["decision"] == "auto_approve")
+    human = sum(1 for o in outcomes if o["decision"] == "human_review")
+    blocked = sum(1 for o in outcomes if o["decision"] == "blocked")
+    return PolicySimulationResponse(
+        policy_id=policy_id,
+        total=len(outcomes),
+        auto_approved=auto,
+        human_review=human,
+        blocked=blocked,
+        outcomes=[
+            SimulationOutcome(
+                label=o["label"],
+                decision=o["decision"],
+                matched_rules=o["matched_rules"],
+                automated_approval_allowed=o["automated_approval_allowed"],
+            )
+            for o in outcomes
+        ],
+    )
+
+
+@router.get("/{policy_id}/versions")
+async def list_policy_versions(
+    policy_id: uuid.UUID,
+    actor: Actor = Depends(get_actor),
+    session: AsyncSession = Depends(get_session),
+):
+    await policy_service.get_policy(session, policy_id)
+    versions = await policy_version_service.list_versions(session, policy_id)
+    return [
+        {
+            "id": str(v.id),
+            "policy_id": str(v.policy_id),
+            "version_number": v.version_number,
+            "snapshot": v.snapshot,
+            "change_summary": v.change_summary,
+            "author_id": str(v.author_id) if v.author_id else None,
+            "activated_at": v.activated_at.isoformat(),
+        }
+        for v in versions
+    ]
+
+
+@router.post("/{policy_id}/activate")
+async def activate_policy(
+    policy_id: uuid.UUID,
+    actor: Actor = Depends(get_actor),
+    session: AsyncSession = Depends(get_session),
+):
+    policy = await policy_version_service.activate_policy(session, actor, policy_id)
+    return {"id": str(policy.id), "is_active": policy.is_active}

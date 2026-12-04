@@ -14,7 +14,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_actor, get_agent_client, get_session, get_settings_dep
+from app.api.deps import (
+    get_actor,
+    get_agent_client,
+    get_scanner,
+    get_session,
+    get_settings_dep,
+)
 from app.api.rate_limits import admin_rate_limit
 from app.core.config import Settings
 from app.core.enums import RoleCode
@@ -22,6 +28,7 @@ from app.integrations.agent_client import AgentClient
 from app.schemas.settings import SettingsRead, SettingsUpdate
 from app.services import org_settings as settings_service
 from app.services.context import Actor
+from app.services.scanning import ReceiptScanner
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -70,6 +77,7 @@ async def system_status(
     actor: Actor = Depends(get_actor),
     settings: Settings = Depends(get_settings_dep),
     agent_client: AgentClient = Depends(get_agent_client),
+    scanner: ReceiptScanner = Depends(get_scanner),
 ) -> SystemStatus:
     """Non-secret operational status for the settings screen."""
     actor.require_role(RoleCode.FINANCE_ADMIN.value)
@@ -91,6 +99,8 @@ async def system_status(
         (settings.pubsub_push_audience and settings.pubsub_push_service_account)
         or settings.pubsub_push_secret
     )
+
+    scanner_health = await scanner.health()
 
     return SystemStatus(
         environment=settings.environment,
@@ -122,10 +132,15 @@ async def system_status(
             ),
             IntegrationStatus(
                 name="receipt-scanning",
-                configured=settings.receipt_scanning_backend != "disabled",
-                status=settings.receipt_scanning_backend,
-                detail="The local scanner is heuristic only; production needs a real "
-                "anti-virus service.",
+                configured=scanner_health.configured,
+                status=(
+                    "ok"
+                    if scanner_health.ok
+                    else settings.receipt_scanning_backend
+                    if scanner_health.configured
+                    else "disabled"
+                ),
+                detail=scanner_health.detail,
             ),
         ],
     )

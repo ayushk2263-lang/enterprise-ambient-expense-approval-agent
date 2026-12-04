@@ -9,6 +9,8 @@ from app.models.audit import AuditLog, Notification, OrganizationSettings
 from app.models.expense import Expense, ExpenseCategory, Receipt
 from app.models.identity import Department, RefreshToken, Role, User, user_roles
 from app.models.policy import ExpensePolicy, ExpensePolicyRule
+from app.models.policy_version import PolicyVersion
+from app.models.risk import ExpenseRiskFlag
 from app.models.workflow import (
     AgentDecision,
     AgentRun,
@@ -28,8 +30,10 @@ __all__ = [
     "ExpenseCategory",
     "ExpensePolicy",
     "ExpensePolicyRule",
+    "ExpenseRiskFlag",
     "Notification",
     "OrganizationSettings",
+    "PolicyVersion",
     "ProcessedEvent",
     "Receipt",
     "RefreshToken",

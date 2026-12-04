@@ -16,6 +16,7 @@ import { NotFound } from "@/pages/not-found";
 import { NotificationsPage } from "@/pages/notifications";
 import { OverviewPage } from "@/pages/overview";
 import { PoliciesPage } from "@/pages/policies";
+import { PolicySimulatorPage } from "@/pages/policy-simulator";
 import { ProfilePage } from "@/pages/profile";
 import { SettingsPage } from "@/pages/settings";
 
@@ -71,6 +72,14 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute roles={["finance_admin"]}>
             <PoliciesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "policies/simulator",
+        element: (
+          <ProtectedRoute roles={["finance_admin"]}>
+            <PolicySimulatorPage />
           </ProtectedRoute>
         ),
       },

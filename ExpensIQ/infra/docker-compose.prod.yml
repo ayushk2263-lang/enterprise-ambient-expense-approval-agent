@@ -43,6 +43,32 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  # Receipt anti-virus engine. clamd listens on 3310 inside the private Compose
+  # network only: no host port is published, so it is unreachable from the
+  # internet. Signatures live in a named volume so the slow first download
+  # happens once rather than on every restart.
+  #
+  # Pinned to ClamAV 1.4.7 (index digest, multi-arch) verified on 2026-12-04 via
+  # the Docker Hub registry API. See docs/CLAMAV_IMAGE_PINNING.md before any
+  # update. Do not replace this digest with a floating tag.
+  clamav:
+    image: clamav/clamav@sha256:55e069d518bf0306ed598f1b8a3c686ec48dfa58361af2515ecc95df1ae0e9a8
+    environment:
+      # Signature refresh cadence per day. clamd reloads the database when
+      # freshclam commits a new set.
+      FRESHCLAM_CHECKS: ${CLAMAV_FRESHCLAM_CHECKS:-4}
+    volumes:
+      - clamdb:/var/lib/clamav
+    healthcheck:
+      # Image-provided helper: PINGs clamd and exits non-zero until it answers,
+      # which covers the first-boot signature download.
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 180s
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     # No persistence: the limiter is a sliding window that is harmless to lose.
@@ -76,8 +102,14 @@ services:
       RATE_LIMIT_ENABLED: "true"
       RATE_LIMIT_BACKEND: redis
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      RECEIPT_SCANNING_BACKEND: ${RECEIPT_SCANNING_BACKEND:-local}
+      # A real anti-virus engine is mandatory in production; the API refuses to
+      # start with ``local`` or ``disabled``. Uploads fail closed (503) if clamd
+      # cannot return a verdict, and readiness reports 503 until it can.
+      RECEIPT_SCANNING_BACKEND: clamav
       RECEIPT_SCANNING_REQUIRED: "true"
+      RECEIPT_SCANNER_HOST: ${RECEIPT_SCANNER_HOST:-clamav}
+      RECEIPT_SCANNER_PORT: ${RECEIPT_SCANNER_PORT:-3310}
+      RECEIPT_SCANNER_TIMEOUT_SECONDS: ${RECEIPT_SCANNER_TIMEOUT_SECONDS:-15}
       PII_REDACTION_ENABLED: "true"
       PUBSUB_PUSH_REQUIRE_AUTH: "true"
       PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-}
@@ -93,6 +125,10 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      # Receipt acceptance requires an operational scanner, so the API does not
+      # start until clamd is answering.
+      clamav:
         condition: service_healthy
     healthcheck:
       test:
@@ -133,3 +169,5 @@ services:
 volumes:
   pgdata:
     name: expensiq_prod_pgdata
+  clamdb:
+    name: expensiq_prod_clamdb

@@ -152,8 +152,10 @@ class Receipt(UUIDPrimaryKeyMixin, Base):
     content_type: Mapped[str] = mapped_column(String(128), nullable=False)
     byte_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # ``pending`` is the safe default: a row inserted without an explicit verdict
+    # is never treated as clean and can never be downloaded.
     scan_status: Mapped[str] = mapped_column(
-        String(16), nullable=False, server_default="clean", default="clean"
+        String(16), nullable=False, server_default="pending", default="pending"
     )
     scan_detail: Mapped[str | None] = mapped_column(String(255), nullable=True)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(

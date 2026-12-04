@@ -131,6 +131,18 @@ export interface Expense {
   version: number;
 }
 
+
+
+export interface RiskFlag {
+  id: string;
+  expense_id: string;
+  flag_type: string;
+  severity: string;
+  reason: string;
+  related_expense_id: string | null;
+  detector: string;
+  detected_at: string;
+}
 export type ApprovalRequestStatus = "pending" | "approved" | "rejected" | "cancelled" | "expired";
 export type ApprovalActionType = "approve" | "reject" | "comment" | "escalate";
 export type RoutingReason =
@@ -277,6 +289,39 @@ export interface PolicyEvaluation {
   required_approver_role: string;
 }
 
+
+
+export interface PolicyVersion {
+  id: string;
+  policy_id: string;
+  version_number: number;
+  snapshot: Record<string, unknown>;
+  change_summary: string | null;
+  author_id: string | null;
+  activated_at: string;
+}
+
+export interface SimulationMatchedRule {
+  policy_code: string;
+  rule_type: string;
+  reason: string;
+}
+
+export interface SimulationOutcome {
+  label: string | null;
+  decision: "auto_approve" | "human_review" | "blocked";
+  matched_rules: SimulationMatchedRule[];
+  automated_approval_allowed: boolean;
+}
+
+export interface PolicySimulationResponse {
+  policy_id: string | null;
+  total: number;
+  auto_approved: number;
+  human_review: number;
+  blocked: number;
+  outcomes: SimulationOutcome[];
+}
 export interface Department {
   id: string;
   code: string;

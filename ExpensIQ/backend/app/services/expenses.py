@@ -227,6 +227,14 @@ async def create_expense(
             ) from None
         return existing, True
 
+    # Advisory risk flags (never affect approval status).
+    try:
+        from app.services import risk_flags as _rf
+
+        await _rf.compute_risk_flags(session, expense)
+    except Exception:  # pragma: no cover - advisory only
+        pass
+
     await audit.record(
         session,
         actor,

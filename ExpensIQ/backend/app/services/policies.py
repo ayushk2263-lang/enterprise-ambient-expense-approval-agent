@@ -24,18 +24,23 @@ from app.services.policy_engine import PolicyDecision, evaluate
 
 
 def _snapshot(policy: ExpensePolicy) -> dict:
+    from decimal import Decimal
+
+    def _m(v):
+        return str(v) if isinstance(v, Decimal) else v
+
     return {
         "code": policy.code,
         "name": policy.name,
         "scope": policy.scope.value,
         "priority": policy.priority,
         "is_active": policy.is_active,
-        "min_amount": policy.min_amount,
-        "max_amount": policy.max_amount,
+        "min_amount": _m(policy.min_amount),
+        "max_amount": _m(policy.max_amount),
         "currency_restrictions": list(policy.currency_restrictions or []),
         "requires_receipt": policy.requires_receipt,
         "allows_automated_approval": policy.allows_automated_approval,
-        "auto_approve_max_amount": policy.auto_approve_max_amount,
+        "auto_approve_max_amount": _m(policy.auto_approve_max_amount),
         "rule_count": len(policy.rules),
     }
 
@@ -240,6 +245,9 @@ async def create_policy(
     await session.flush()
     await session.refresh(policy)
 
+    from app.services import policy_versions as pv_service
+
+    await pv_service.create_version(session, actor, policy, change_summary="Created policy.")
     await audit.record(
         session,
         actor,
@@ -346,10 +354,12 @@ async def update_policy(
             )
 
     await session.flush()
-    # Refresh columns first (a partial attribute refresh would expire them), then
-    # reload the rule collection so the response reflects the new set.
     await session.refresh(policy)
     await session.refresh(policy, attribute_names=["rules"])
+
+    from app.services import policy_versions as pv_service
+
+    await pv_service.create_version(session, actor, policy, change_summary="Updated policy.")
     await audit.record(
         session,
         actor,
@@ -409,3 +419,45 @@ async def evaluate_expense(
         risk_score=payload.risk_score,
         today=datetime.now(UTC).date(),
     )
+
+
+async def simulate_policy(
+    session: AsyncSession,
+    actor: Actor,
+    policy_id: uuid.UUID | None,
+    scenarios: list,
+) -> tuple[uuid.UUID | None, list]:
+    """Dry-run active (or specified) policies against scenarios. No state changes."""
+    actor.require_role("finance_admin", "manager")
+    if policy_id is not None:
+        policy = await get_policy(session, policy_id)
+        policies = [policy]
+    else:
+        policies = await load_active_policies(session)
+    org = await get_org_settings(session)
+    outcomes = []
+    for sc in scenarios:
+        amount = _money(sc.amount) or Decimal("0.00")
+        decision = evaluate(
+            policies=policies,
+            org=org,
+            category_id=sc.category_id,
+            department_id=sc.department_id,
+            amount=amount,
+            currency=sc.currency.upper(),
+            has_receipt=sc.has_receipt,
+            risk_score=sc.risk_score,
+            today=datetime.now(UTC).date(),
+        )
+        outcomes.append(
+            {
+                "label": sc.label,
+                "decision": decision.decision,
+                "matched_rules": [
+                    {"policy_code": r.policy_code, "rule_type": r.rule_type, "reason": r.reason}
+                    for r in decision.matched_rules
+                ],
+                "automated_approval_allowed": decision.automated_approval_allowed,
+            }
+        )
+    return policy_id, outcomes

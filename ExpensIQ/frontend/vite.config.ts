@@ -20,6 +20,9 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    allowedHosts: process.env.VITE_ALLOWED_HOSTS
+      ? process.env.VITE_ALLOWED_HOSTS.split(",").filter(Boolean)
+      : undefined,
     proxy: {
       // Development convenience: same-origin /api calls reach the FastAPI
       // service. In production the platform routes /api to the API service.

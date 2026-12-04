@@ -332,7 +332,34 @@ same-origin; no token is ever stored in JavaScript.
 
 ### 11.5 Known limitations
 
-- Receipts are not malware-scanned.
+- Receipts are scanned. Development defaults to the heuristic `local` scanner; run the real
+  engine with `docker compose --profile scan up clamav` and set
+  `RECEIPT_SCANNING_BACKEND=clamav` plus `RECEIPT_SCANNER_HOST=clamav`. EICAR tests require a
+  reachable `clamd` (see `tests/integration/test_phase7_scanning.py`).
 - The API has no rate limiter beyond per-account login lockout.
 - The frontend implements login, profile, expense list and expense submission;
   administration screens remain placeholders until Phase 7.
+
+## Phase 8: Playwright E2E
+
+Install browsers once:
+
+```bash
+cd frontend
+npx playwright install chromium
+```
+
+Run the suite (starts backend + frontend automatically):
+
+```bash
+cd frontend
+npm run test:e2e
+```
+
+The backend is `backend/e2e_server.py`: embedded PostgreSQL (pgserver), Alembic
+migrations, seed data, and uvicorn on 127.0.0.1:8000. Artifacts (traces,
+screenshots, video) are written to `frontend/test-results/` and
+`frontend/playwright-report/`.
+
+If Chromium cannot launch because of missing OS libraries, install them via the
+platform package manager (root required) or run on a supported CI image.

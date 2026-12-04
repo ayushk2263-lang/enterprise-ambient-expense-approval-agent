@@ -43,7 +43,11 @@ export function ConfirmDialog({
     };
     window.addEventListener("keydown", onKeyDown);
     const timer = window.setTimeout(() => {
-      panelRef.current?.querySelector<HTMLElement>("textarea, input, button")?.focus();
+      const panel = panelRef.current;
+      const target =
+        panel?.querySelector<HTMLElement>("textarea, input:not([type='hidden'])") ??
+        panel?.querySelector<HTMLElement>("button:not([aria-label='Close'])");
+      target?.focus();
     }, 0);
     return () => {
       window.removeEventListener("keydown", onKeyDown);

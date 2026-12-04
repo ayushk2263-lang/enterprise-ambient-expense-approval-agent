@@ -143,3 +143,18 @@ class NotificationType(StrEnum):
     APPROVAL_ASSIGNED = "approval_assigned"
     POLICY_VIOLATION = "policy_violation"
     AGENT_ALERT = "agent_alert"
+
+
+class RiskFlagType(StrEnum):
+    DUPLICATE_RECEIPT = "duplicate_receipt"
+    POTENTIAL_SPLIT = "potential_split"
+    REPEATED_MERCHANT_AMOUNT = "repeated_merchant_amount"
+    MISSING_RECEIPT_INFO = "missing_receipt_info"
+    UNUSUAL_AMOUNT = "unusual_amount"
+    MULTIPLE_FAILED_SUBMISSIONS = "multiple_failed_submissions"
+
+
+class RiskFlagSeverity(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"

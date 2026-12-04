@@ -127,3 +127,34 @@ class EvaluationResult(BaseModel):
     matched_rules: list[MatchedRule] = Field(default_factory=list)
     automated_approval_allowed: bool = False
     required_approver_role: str = "manager"
+
+
+class SimulationScenario(BaseModel):
+    amount: Decimal = Field(gt=0)
+    currency: str = Field(min_length=3, max_length=3)
+    category_id: uuid.UUID
+    department_id: uuid.UUID
+    has_receipt: bool = False
+    risk_score: int | None = Field(default=None, ge=1, le=10)
+    label: str | None = None
+
+
+class SimulationOutcome(BaseModel):
+    label: str | None = None
+    decision: Literal["auto_approve", "human_review", "blocked"]
+    matched_rules: list[MatchedRule] = Field(default_factory=list)
+    automated_approval_allowed: bool = False
+
+
+class PolicySimulationRequest(BaseModel):
+    policy_id: uuid.UUID | None = None
+    scenarios: list[SimulationScenario] = Field(min_length=1, max_length=200)
+
+
+class PolicySimulationResponse(BaseModel):
+    policy_id: uuid.UUID | None = None
+    total: int
+    auto_approved: int
+    human_review: int
+    blocked: int
+    outcomes: list[SimulationOutcome]

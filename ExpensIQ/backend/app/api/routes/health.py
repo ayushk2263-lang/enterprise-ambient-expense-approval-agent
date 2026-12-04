@@ -2,7 +2,18 @@
 
 * ``/health`` — liveness. Process is up; no dependencies are touched, so it
   never fails because of a transient database outage.
-* ``/health/ready`` — readiness. Verifies the database and both schemas.
+* ``/health/ready`` — readiness. Verifies the database and both schemas, the
+  agent worker (advisory) and the receipt scanner.
+
+Receipt scanning is part of readiness because an instance that cannot scan
+cannot lawfully accept a receipt. When ``RECEIPT_SCANNING_REQUIRED`` is set
+(always true in production) an unreachable scanner makes the instance report
+``503`` so an orchestrator stops routing traffic to it. The liveness probe stays
+green, so a scanner outage is not mistaken for a crashed process.
+
+Only non-secret scanner facts are exposed: the backend name, reachability, the
+engine version string and a short diagnostic. No host, port, credential or
+network detail is returned.
 
 Contract: see docs/API.md §12.
 """
@@ -16,10 +27,11 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.api.deps import get_agent_client, get_database, get_settings_dep
+from app.api.deps import get_agent_client, get_database, get_scanner, get_settings_dep
 from app.core.config import Settings
 from app.db.session import Database, DatabaseHealth
 from app.integrations.agent_client import AgentClient
+from app.services.scanning import ReceiptScanner
 
 router = APIRouter(tags=["health"])
 
@@ -42,10 +54,25 @@ class AgentStatus(BaseModel):
     client: str = Field(examples=["tier_b", "tier_a"])
 
 
+class ScannerStatus(BaseModel):
+    """Safe scanner readiness information (no infrastructure details)."""
+
+    status: str = Field(examples=["ok", "unavailable"])
+    backend: str = Field(examples=["clamav", "local", "disabled"])
+    required: bool
+    configured: bool
+    reachable: bool
+    engine: str | None = None
+    version: str | None = None
+    detail: str | None = None
+    checked_at: str | None = None
+
+
 class ReadyResponse(BaseModel):
     status: str = Field(examples=["ready", "unavailable"])
     database: DatabaseStatus
     agent: AgentStatus
+    scanner: ScannerStatus
     version: str
 
 
@@ -74,6 +101,7 @@ async def readiness(
     settings: Annotated[Settings, Depends(get_settings_dep)],
     database: Annotated[Database, Depends(get_database)],
     agent_client: Annotated[AgentClient, Depends(get_agent_client)],
+    scanner: Annotated[ReceiptScanner, Depends(get_scanner)],
 ) -> Any:
     health_result: DatabaseHealth = await database.ping()
 
@@ -94,8 +122,26 @@ async def readiness(
         except Exception:
             agent_status = AgentStatus(status="unavailable", client=settings.agent_client)
 
+    scanner_health = await scanner.health()
+    scanner_status = ScannerStatus(
+        status="ok" if scanner_health.ok else "unavailable",
+        backend=scanner_health.backend,
+        required=settings.receipt_scanning_required,
+        configured=scanner_health.configured,
+        reachable=scanner_health.reachable,
+        engine=scanner_health.engine,
+        version=scanner_health.version,
+        detail=scanner_health.detail,
+        checked_at=scanner_health.checked_at.isoformat(),
+    )
+
+    # A required scanner that cannot reach a verdict blocks readiness: accepting
+    # receipts without it would mean storing unscanned files.
+    scanning_ready = scanner_health.ok or not settings.receipt_scanning_required
+    ready = health_result.ok and scanning_ready
+
     body = ReadyResponse(
-        status="ready" if health_result.ok else "unavailable",
+        status="ready" if ready else "unavailable",
         database=DatabaseStatus(
             status="ok" if health_result.ok else "down",
             latency_ms=health_result.latency_ms,
@@ -103,7 +149,8 @@ async def readiness(
             error=health_result.error,
         ),
         agent=agent_status,
+        scanner=scanner_status,
         version=settings.version,
     )
-    status_code = 200 if health_result.ok else 503
+    status_code = 200 if ready else 503
     return JSONResponse(status_code=status_code, content=body.model_dump())

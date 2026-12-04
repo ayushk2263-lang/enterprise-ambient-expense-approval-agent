@@ -31,10 +31,12 @@ from app.schemas.expenses import (
     ExpenseRead,
     ExpenseUpdate,
     ReceiptRead,
+    RiskFlagRead,
     TimelineEntry,
 )
 from app.services import expenses as expense_service
 from app.services import receipts as receipt_service
+from app.services import risk_flags as risk_flag_service
 from app.services.agent_runs import get_latest_decision
 from app.services.context import Actor
 from app.services.scanning import ReceiptScanner
@@ -217,6 +219,56 @@ async def upload_receipt(
         scanner=scanner,
     )
     return receipt_read(receipt)
+
+
+
+@router.get("/{expense_id}/risk-flags", response_model=list[RiskFlagRead])
+async def list_risk_flags(
+    expense_id: uuid.UUID,
+    actor: Actor = Depends(get_actor),
+    session: AsyncSession = Depends(get_session),
+) -> list[RiskFlagRead]:
+    expense = await expense_service.get_expense(session, actor, expense_id)
+    # Finance/manager visibility; employees see their own (already enforced by get_expense).
+    flags = await risk_flag_service.list_flags(session, expense.id)
+    return [
+        RiskFlagRead(
+            id=f.id,
+            expense_id=f.expense_id,
+            flag_type=f.flag_type,
+            severity=f.severity,
+            reason=f.reason,
+            related_expense_id=f.related_expense_id,
+            detector=f.detector,
+            detected_at=f.detected_at,
+        )
+        for f in flags
+    ]
+
+
+@router.post("/{expense_id}/risk-flags/recompute", response_model=list[RiskFlagRead])
+async def recompute_risk_flags(
+    expense_id: uuid.UUID,
+    actor: Actor = Depends(get_actor),
+    session: AsyncSession = Depends(get_session),
+) -> list[RiskFlagRead]:
+    expense = await expense_service.get_expense(session, actor, expense_id)
+    await risk_flag_service.compute_risk_flags(session, expense)
+    await session.flush()
+    flags = await risk_flag_service.list_flags(session, expense.id)
+    return [
+        RiskFlagRead(
+            id=f.id,
+            expense_id=f.expense_id,
+            flag_type=f.flag_type,
+            severity=f.severity,
+            reason=f.reason,
+            related_expense_id=f.related_expense_id,
+            detector=f.detector,
+            detected_at=f.detected_at,
+        )
+        for f in flags
+    ]
 
 
 @router.delete("/{expense_id}/receipts/{receipt_id}", response_model=MessageResponse)

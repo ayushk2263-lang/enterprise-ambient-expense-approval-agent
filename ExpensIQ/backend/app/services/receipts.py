@@ -20,17 +20,20 @@ from app.core.errors import (
     ServiceUnavailableError,
     ValidationAppError,
 )
+from app.core.logging import get_logger
 from app.models.expense import Expense, Receipt
 from app.schemas.expenses import ReceiptRead
 from app.services import audit
 from app.services.context import Actor
 from app.services.expenses import can_view
-from app.services.scanning import ReceiptScanner
+from app.services.scanning import ReceiptScanner, ScanResult
 from app.services.storage import (
     ReceiptStorage,
     build_storage_key,
     detect_content_type,
 )
+
+logger = get_logger(__name__)
 
 _UNSAFE_CHARS = re.compile(r"[^\w.\- ]+", re.UNICODE)
 
@@ -124,31 +127,42 @@ async def upload_receipt(  # noqa: C901 - validation ladder; order is intentiona
         )
 
     # Scan before storing: an infected or unscannable file must never reach the
-    # bucket, and must never be treated as a trusted receipt.
-    scan = await scanner.scan(data, detected)
-    if scan.status == "infected":
+    # bucket, and must never be treated as a trusted receipt. The verdict is
+    # fail-closed — only an explicit, successful ``clean`` result allows the
+    # bytes to be stored. A scanner that raises is normalised to ``unavailable``
+    # so an unexpected exception cannot be mistaken for a pass.
+    try:
+        scan = await scanner.scan(data, detected)
+    except Exception as exc:
+        logger.warning(
+            "receipt_scanner_failed",
+            extra={"error_type": type(exc).__name__, "content_type": detected},
+        )
+        scan = ScanResult("unavailable", f"scanner failure ({type(exc).__name__})")
+
+    if scan.status != "clean":
+        # Quarantine is recorded, never stored: the bytes are dropped here and no
+        # Receipt row is created, so nothing can be downloaded or re-served.
         await audit.record(
             session,
             actor,
             action="receipt.quarantined",
             entity_type="expense",
             entity_id=expense_id,
-            after={"reason": scan.detail, "content_type": detected, "byte_size": len(data)},
+            after={
+                "reason": scan.detail or "scanner unavailable",
+                "verdict": scan.status,
+                "engine": scan.engine,
+                "content_type": detected,
+                "byte_size": len(data),
+            },
         )
-        raise AppError(
-            "This file failed a malware scan and was rejected.",
-            code="RECEIPT_INFECTED",
-            status_code=422,
-        )
-    if scan.status != "clean" and settings.receipt_scanning_required:
-        await audit.record(
-            session,
-            actor,
-            action="receipt.quarantined",
-            entity_type="expense",
-            entity_id=expense_id,
-            after={"reason": scan.detail or "scanner unavailable", "content_type": detected},
-        )
+        if scan.status == "infected":
+            raise AppError(
+                "This file failed a malware scan and was rejected.",
+                code="RECEIPT_INFECTED",
+                status_code=422,
+            )
         raise ServiceUnavailableError(
             "Receipt scanning is unavailable, so the upload was not accepted. "
             "Try again later or contact your administrator.",
@@ -165,12 +179,21 @@ async def upload_receipt(  # noqa: C901 - validation ladder; order is intentiona
         content_type=detected,
         byte_size=len(data),
         sha256=digest,
-        scan_status=scan.status if scan.status == "clean" else "quarantined",
-        scan_detail=scan.detail,
+        # Only a clean verdict reaches this point.
+        scan_status="clean",
+        scan_detail=scan.engine,
         uploaded_by=actor.id,
     )
     session.add(receipt)
     await session.flush()
+
+    # Recompute advisory risk flags now that a receipt exists.
+    try:
+        from app.services import risk_flags as _rf
+
+        await _rf.compute_risk_flags(session, expense)
+    except Exception:  # pragma: no cover - advisory only
+        pass
 
     await audit.record(
         session,

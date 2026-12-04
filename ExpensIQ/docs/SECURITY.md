@@ -170,17 +170,22 @@ Scanning states are stored on the receipt (`scan_status`, `scan_detail`) and exp
 
 | Backend | What it is | Production |
 |---|---|---|
-| `local` | Heuristic signature scanner: EICAR, executable magic bytes, PDF/JS auto-actions, embedded scripts, ZIP bombs, size/shape anomalies | Allowed as defence-in-depth **only**; not an anti-virus engine |
-| `disabled` | No scanning; receipts are marked `skipped` | **Refused** — startup validator rejects it |
+| `clamav` | Production adapter: streams the exact uploaded bytes to a private `clamd` daemon over the Compose network and parses `OK` / `FOUND` / error replies | **Required in production** |
+| `local` | Heuristic signature scanner: EICAR, executable magic bytes, PDF/JS auto-actions, embedded scripts, size/shape anomalies | Development and defence-in-depth **only**; refused in production |
+| `disabled` | No scanning | **Refused** — startup validator rejects it |
 
-`RECEIPT_SCANNING_REQUIRED=true` (default) quarantines any receipt whose scan cannot complete
-(`scan_status=error`): it is stored for forensic review but **cannot be downloaded or treated as
-trusted**. Infected uploads are rejected with `422 RECEIPT_INFECTED`.
+`RECEIPT_SCANNING_REQUIRED=true` (default) makes an unreachable scanner a readiness failure (`503`)
+so traffic is not routed to an instance that cannot scan. Receipt *acceptance* always requires a
+successful `clean` verdict; an unavailable, timed-out or malformed scanner response rejects the
+upload with `503 RECEIPT_SCAN_UNAVAILABLE` and stores no receipt. Infected uploads are rejected
+with `422 RECEIPT_INFECTED`. Quarantined (`pending`/non-clean) rows exist only for forensic
+records created by operators; they are never served by `GET /receipts/{id}/content`.
 
-**Deployment restriction:** no production anti-virus provider is integrated. A production deployment
-must either (a) put a real scanning service in front of storage and wire it through the
-`ReceiptScanner` interface, or (b) accept in writing that `local` heuristics are the only control.
-This repository does not claim malware scanning is operational beyond the heuristic scanner.
+**Production provider:** ClamAV (`clamd`) is integrated behind the `ReceiptScanner` interface.
+The daemon runs as a separate Compose service on the private network with no published port;
+signatures persist in the `clamdb` volume. The API waits for `clamd` health before starting, and
+`/health/ready` reports scanner facts (backend, reachability, engine, version, short diagnostic)
+without exposing host, port or credentials. The `local` scanner is never a production provider.
 
 ---
 
@@ -290,3 +295,14 @@ than validators; see [DEPLOYMENT.md](DEPLOYMENT.md).
 | Approvals authorization and concurrency | implemented; PostgreSQL-backed tests cover self-approval, cross-department access and concurrent decisions |
 | Docker / Compose | **not built or started** in this environment (no Docker) |
 | Real Gemini / ADK execution | **blocked** (no credentials) |
+
+## Phase 8 additions
+
+- ClamAV production image is pinned by immutable digest
+  (`clamav/clamav@sha256:55e069...`, ClamAV 1.4.7). See
+  `docs/CLAMAV_IMAGE_PINNING.md`. Floating tags are not permitted.
+- `TRUSTED_PROXIES` now tolerates an empty value instead of failing settings
+  validation (config CSV coercion).
+- Playwright E2E runs against an isolated embedded PostgreSQL and test-only
+  users (`admin@example.com`, `manager@example.com`, `employee@example.com`,
+  `peer@example.com`, password `Password123!`); never production credentials.

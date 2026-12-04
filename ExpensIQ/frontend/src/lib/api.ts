@@ -18,8 +18,11 @@ import type {
   Overview,
   Page,
   Policy,
+  PolicySimulationResponse,
+  PolicyVersion,
   PolicyEvaluation,
   Receipt,
+  RiskFlag,
   SystemStatus,
   TimelineEntry,
   TokenPair,
@@ -69,6 +72,7 @@ export const expenseApi = {
       headers: { "Idempotency-Key": idempotencyKey },
     }),
   timeline: (id: string) => api.get<TimelineEntry[]>(`/expenses/${id}/timeline`),
+  riskFlags: (id: string) => api.get<RiskFlag[]>(`/expenses/${id}/risk-flags`),
   cancel: (id: string, reason?: string) =>
     api.post<Expense>(`/expenses/${id}/cancel${queryString({ reason })}`),
   uploadReceipt: (expenseId: string, file: File) => {
@@ -162,6 +166,20 @@ export const policyApi = {
     has_receipt: boolean;
     risk_score?: number;
   }) => api.post<PolicyEvaluation>("/policies/evaluate", body),
+  simulate: (body: {
+    policy_id?: string | null;
+    scenarios: Array<{
+      amount: string;
+      currency: string;
+      category_id: string;
+      department_id: string;
+      has_receipt: boolean;
+      risk_score?: number | null;
+      label?: string | null;
+    }>;
+  }) => api.post<PolicySimulationResponse>("/policies/simulate", body),
+  versions: (id: string) => api.get<PolicyVersion[]>(`/policies/${id}/versions`),
+  activate: (id: string) => api.post<{ id: string; is_active: boolean }>(`/policies/${id}/activate`, {}),
 } as const;
 
 export const peopleApi = {

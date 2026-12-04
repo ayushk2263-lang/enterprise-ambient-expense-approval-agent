@@ -171,13 +171,24 @@ class Settings(BaseSettings):
     )
 
     # --- Receipt malware scanning ------------------------------------------
-    receipt_scanning_backend: Literal["local", "disabled"] = "local"
-    """``local`` is a signature/heuristic scanner for development and for
-    defence-in-depth. It is NOT a production anti-virus engine: production
-    deployments must front storage with a real scanner (see docs/SECURITY.md).
-    ``disabled`` is rejected in production."""
+    receipt_scanning_backend: Literal["clamav", "local", "disabled"] = "local"
+    """``clamav`` is the only backend permitted in production: it streams the
+    uploaded bytes to a ClamAV ``clamd`` daemon. ``local`` is a heuristic
+    signature scanner for development and defence in depth — it is *not* an
+    anti-virus engine. ``disabled`` is rejected in production, and ``local`` is
+    rejected there too so heuristic scanning can never silently stand in for a
+    real engine."""
     receipt_scanning_required: bool = True
-    """When true, a receipt whose scan cannot complete is quarantined."""
+    """When true (mandatory in production) the API reports itself unready while
+    the scanner is unavailable, so an orchestrator stops routing traffic to an
+    instance that cannot scan receipts. Receipt *acceptance* always requires a
+    clean verdict, whatever this flag says."""
+    receipt_scanner_host: str = "clamav"
+    receipt_scanner_port: int = Field(default=3310, ge=1, le=65535)
+    receipt_scanner_timeout_seconds: float = Field(default=15.0, gt=0, le=300)
+    receipt_scanner_health_cache_seconds: float = Field(default=5.0, ge=0, le=300)
+    receipt_scanner_max_bytes: int | None = Field(default=None, ge=1)
+    """Scanner size ceiling. Defaults to ``upload_max_bytes``."""
 
     # --- Pub/Sub ----------------------------------------------------------
     pubsub_project_id: str | None = None
@@ -198,7 +209,13 @@ class Settings(BaseSettings):
     # --- Frontend ---------------------------------------------------------
     frontend_url: str = "http://localhost:5173"
 
-    @field_validator("cors_origins", "trusted_hosts", "upload_allowed_content_types", mode="before")
+    @field_validator(
+        "cors_origins",
+        "trusted_hosts",
+        "trusted_proxies",
+        "upload_allowed_content_types",
+        mode="before",
+    )
     @classmethod
     def _coerce_csv(cls, value: object) -> object:
         return _split_csv(value)
@@ -246,7 +263,19 @@ class Settings(BaseSettings):
         if self.receipt_scanning_backend == "disabled":
             raise ValueError(
                 "RECEIPT_SCANNING_BACKEND=disabled is not permitted in production: "
-                "receipts must be scanned (or explicitly quarantined)."
+                "every uploaded receipt must be scanned."
+            )
+        if self.receipt_scanning_backend != "clamav":
+            raise ValueError(
+                "RECEIPT_SCANNING_BACKEND must be 'clamav' in production: the local "
+                "scanner is a heuristic signature check, not an anti-virus engine, "
+                "and must never stand in for one. Deploy the ClamAV service and set "
+                "RECEIPT_SCANNER_HOST/RECEIPT_SCANNER_PORT accordingly."
+            )
+        if not self.receipt_scanning_required:
+            raise ValueError(
+                "RECEIPT_SCANNING_REQUIRED must be true in production so the API "
+                "reports itself unready while receipt scanning is unavailable."
             )
         if not self.pubsub_push_require_auth:
             raise ValueError(
@@ -278,7 +307,7 @@ class Settings(BaseSettings):
 
     def sqlalchemy_connect_args(self) -> dict[str, object]:
         """asyncpg connection arguments shared by the engine."""
-        return {
+        args: dict[str, object] = {
             "timeout": self.db_connect_timeout_seconds,
             # Upgrade-safe: pin timezone and schema resolution for every connection.
             "server_settings": {
@@ -287,6 +316,13 @@ class Settings(BaseSettings):
                 "application_name": f"expensiq-api-{self.environment}",
             },
         }
+        # Managed providers such as Neon require TLS. When the DSN asks for it
+        # (sslmode=require / ssl=require) forward the equivalent asyncpg option
+        # so the connection actually negotiates TLS instead of failing.
+        lowered = self.database_url.lower()
+        if "sslmode=require" in lowered or "ssl=require" in lowered:
+            args["ssl"] = "require"
+        return args
 
 
 @lru_cache(maxsize=1)

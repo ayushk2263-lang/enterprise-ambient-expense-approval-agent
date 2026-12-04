@@ -31,7 +31,14 @@ ENV ENVIRONMENT=development \
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 
 # Production target: no reload, no bind mounts.
+#
+# ``--no-proxy-headers`` is deliberate. Uvicorn's proxy-header support rewrites
+# the client address from X-Forwarded-For whenever the socket peer matches
+# ``--forwarded-allow-ips``; with ``*`` every peer qualifies, so any client could
+# choose its own rate-limit bucket. Client-address resolution is owned by
+# ``app.core.net.client_ip``, which only trusts peers inside TRUSTED_PROXIES and
+# walks the chain right-to-left. One authority, not two.
 FROM base AS prod
 ENV ENVIRONMENT=production \
     LOG_FORMAT=json
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

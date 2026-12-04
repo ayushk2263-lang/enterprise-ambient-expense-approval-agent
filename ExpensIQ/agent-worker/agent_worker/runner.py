@@ -256,7 +256,9 @@ class AgentRunner:
         async with self._semaphore:
             self._ensure_agent()
             started = time.perf_counter()
-            session = await self._ensure_session(request.user_id, request.session_id)
+            session = await self._session_call(
+                self._ensure_session(request.user_id, request.session_id)
+            )
             state = dict(getattr(session, "state", None) or {})
 
             # Idempotency: a replayed assess must not run the agent twice.
@@ -280,7 +282,11 @@ class AgentRunner:
             )
             session = await self._get_session(request.user_id, request.session_id)
             state = dict(getattr(session, "state", None) or {})
-            status = "interrupted" if (trace.interrupted or self._pending_interrupt(session)) else "completed"
+            status = (
+                "interrupted"
+                if (trace.interrupted or self._pending_interrupt(session))
+                else "completed"
+            )
             return self._response(
                 request, state, status=status, started=started,
                 invocation_id=trace.invocation_id or self._last_invocation_id(session),
@@ -290,7 +296,9 @@ class AgentRunner:
         async with self._semaphore:
             self._ensure_agent()
             started = time.perf_counter()
-            session = await self._get_session(request.user_id, request.session_id)
+            session = await self._session_call(
+                self._get_session(request.user_id, request.session_id)
+            )
             if session is None:
                 raise AgentExecutionError(
                     f"ADK session {request.session_id!r} does not exist; the "
@@ -331,7 +339,7 @@ class AgentRunner:
 
     async def inspect(self, user_id: str, session_id: str) -> SessionStateResponse:
         self._ensure_agent()
-        session = await self._get_session(user_id, session_id)
+        session = await self._session_call(self._get_session(user_id, session_id))
         if session is None:
             return SessionStateResponse(
                 session_id=session_id, user_id=user_id, exists=False
@@ -359,6 +367,22 @@ class AgentRunner:
         )
 
     # --- helpers -----------------------------------------------------------
+    async def _session_call(self, awaitable: Any) -> Any:
+        """Await a session-store call, normalising failures.
+
+        A transient database outage is an execution failure the API can report
+        as ``502 AGENT_EXECUTION_FAILED``; letting the driver's exception escape
+        would surface as an untyped 500. The message never contains the DSN.
+        """
+        try:
+            return await awaitable
+        except AgentExecutionError:
+            raise
+        except Exception as exc:
+            raise AgentExecutionError(
+                f"session store unavailable ({type(exc).__name__})"
+            ) from exc
+
     def _response(
         self,
         request: AssessmentRequest,

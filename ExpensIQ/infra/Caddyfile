@@ -1,0 +1,58 @@
+# ExpensIQ — Caddy reverse proxy (Oracle Cloud single host).
+#
+# Serves the built SPA from /srv/frontend (same origin as the API) and
+# proxies /api/* to the FastAPI service. Automatic HTTPS via Let's Encrypt
+# for {$DOMAIN} (default expensiq.duckdns.org).
+#
+# Same-origin hosting avoids cross-site cookie restrictions entirely:
+# COOKIE_SAMESITE can stay "lax" and no CORS preflight is needed for /api.
+#
+# Environment (provided by docker-compose):
+#   DOMAIN       public hostname, e.g. expensiq.duckdns.org
+#   ACME_EMAIL   optional contact email for Let's Encrypt
+
+{
+    # Email is optional but recommended for expiry notices.
+    email {$ACME_EMAIL:}
+}
+
+{$DOMAIN:expensiq.duckdns.org} {
+    encode gzip zstd
+
+    # Security headers (Caddy adds a few by default; make them explicit).
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        # HSTS: only meaningful once HTTPS is confirmed working.
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        -Server
+    }
+
+    # API -> FastAPI. Strip nothing; FastAPI owns /api/v1.
+    handle /api/* {
+        reverse_proxy api:8000 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
+    # Everything else -> built SPA (client-side routing fallback).
+    handle {
+        root * /srv/frontend
+        try_files {path} /index.html
+        file_server
+    }
+
+    # Health passthrough for direct checks (optional).
+    handle /healthz {
+        respond "ok" 200
+    }
+
+    log {
+        output stdout
+        format json
+    }
+}

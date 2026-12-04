@@ -46,8 +46,15 @@ async def ensure_adk_schema(settings: WorkerSettings) -> None:
     message rather than failing later, mid-run.
     """
     schema = settings.adk_schema
+    connect_kwargs = {
+        "dsn": plain_dsn(settings.agent_session_database_url),
+        "timeout": 10,
+    }
+    lowered = settings.agent_session_database_url.lower()
+    if "sslmode=require" in lowered or "ssl=require" in lowered:
+        connect_kwargs["ssl"] = "require"
     try:
-        connection = await asyncpg.connect(dsn=plain_dsn(settings.agent_session_database_url), timeout=10)
+        connection = await asyncpg.connect(**connect_kwargs)
     except Exception as exc:
         raise AdkSchemaError(
             f"cannot connect to PostgreSQL to provision the ADK schema: "
@@ -68,7 +75,14 @@ async def ensure_adk_schema(settings: WorkerSettings) -> None:
 
 async def effective_search_path(settings: WorkerSettings) -> str:
     """Read back the search_path a connection actually receives."""
-    connection = await asyncpg.connect(dsn=plain_dsn(settings.agent_session_database_url), timeout=10)
+    connect_kwargs = {
+        "dsn": plain_dsn(settings.agent_session_database_url),
+        "timeout": 10,
+    }
+    lowered = settings.agent_session_database_url.lower()
+    if "sslmode=require" in lowered or "ssl=require" in lowered:
+        connect_kwargs["ssl"] = "require"
+    connection = await asyncpg.connect(**connect_kwargs)
     try:
         return str(await connection.fetchval("SHOW search_path"))
     finally:

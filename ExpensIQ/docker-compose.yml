@@ -33,6 +33,23 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Real anti-virus engine for development, opt-in with `--profile scan`.
+  # No host port: the API reaches it over the Compose network as `clamav:3310`.
+  # The API's default development scanner is still the heuristic one; set
+  # RECEIPT_SCANNING_BACKEND=clamav to exercise the production path locally.
+  clamav:
+    profiles: ["scan"]
+    image: clamav/clamav@sha256:55e069d518bf0306ed598f1b8a3c686ec48dfa58361af2515ecc95df1ae0e9a8
+    volumes:
+      - clamdb:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 180s
+    restart: unless-stopped
+
   # Shared rate-limit backend. Enable with `--profile redis` and set
   # RATE_LIMIT_BACKEND=redis + REDIS_URL=redis://redis:6379/0 in .env.
   redis:
@@ -71,7 +88,6 @@ services:
       PUBSUB_PUSH_SERVICE_ACCOUNT: ${PUBSUB_PUSH_SERVICE_ACCOUNT:-}
       PUBSUB_PUSH_SECRET: ${PUBSUB_PUSH_SECRET:-}
       PUBSUB_PUSH_REQUIRE_AUTH: ${PUBSUB_PUSH_REQUIRE_AUTH:-true}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-memory}
       REDIS_URL: ${REDIS_URL:-}
@@ -80,6 +96,8 @@ services:
       PII_REDACTION_ENABLED: ${PII_REDACTION_ENABLED:-true}
       RECEIPT_SCANNING_BACKEND: ${RECEIPT_SCANNING_BACKEND:-local}
       RECEIPT_SCANNING_REQUIRED: ${RECEIPT_SCANNING_REQUIRED:-true}
+      RECEIPT_SCANNER_HOST: ${RECEIPT_SCANNER_HOST:-clamav}
+      RECEIPT_SCANNER_PORT: ${RECEIPT_SCANNER_PORT:-3310}
     volumes:
       - ./backend/app:/app/app:ro
     ports:
@@ -138,8 +156,8 @@ services:
   agent-worker:
     profiles: ["agent"]
     build:
-      context: .
-      dockerfile: infra/worker.Dockerfile
+      context: ..
+      dockerfile: ExpensIQ/infra/worker.Dockerfile
     environment:
       AGENT_SESSION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-expensiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-expensiq}
       ADK_SCHEMA: ${ADK_SCHEMA:-adk}
@@ -164,3 +182,5 @@ services:
 volumes:
   pgdata:
     name: expensiq_pgdata
+  clamdb:
+    name: expensiq_clamdb

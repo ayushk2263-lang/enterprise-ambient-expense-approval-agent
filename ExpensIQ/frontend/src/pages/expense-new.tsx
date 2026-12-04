@@ -125,12 +125,29 @@ export function ExpenseNewPage() {
 
       // The expense exists at this point; a failed upload is reported, not hidden.
       if (receipt) {
-        try {
-          await expenseApi.uploadReceipt(created.expense.id, receipt);
-        } catch (error) {
+        // Creation commits in the session cleanup after the response, so an
+        // immediate upload can race the persisted row. Retry briefly on the
+        // not-found case instead of surfacing a spurious failure.
+        let uploadError: unknown = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          try {
+            await expenseApi.uploadReceipt(created.expense.id, receipt);
+            uploadError = null;
+            break;
+          } catch (error) {
+            const message = error instanceof ApiError ? error.message : "";
+            if (message === "Expense not found." && attempt < 9) {
+              await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+              continue;
+            }
+            uploadError = error;
+            break;
+          }
+        }
+        if (uploadError) {
           setSubmitError(
-            error instanceof ApiError
-              ? `Expense saved, but the receipt upload failed: ${error.message}`
+            uploadError instanceof ApiError
+              ? `Expense saved, but the receipt upload failed: ${uploadError.message}`
               : "Expense saved, but the receipt upload failed.",
           );
           return;

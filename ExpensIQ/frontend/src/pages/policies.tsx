@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ShieldCheck } from "lucide-react";
 
@@ -228,17 +229,22 @@ export function PoliciesPage() {
         title="Policies"
         description="Deterministic routing rules. Automated approval is off unless a policy explicitly grants it."
         actions={
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setDraft(EMPTY_DRAFT);
-              setError(null);
-              setOpen(true);
-            }}
-          >
-            <Plus aria-hidden="true" />
-            New policy
-          </Button>
+          <div className="flex gap-2">
+            <Button asChild variant="outline">
+              <Link to="/policies/simulator">Simulator</Link>
+            </Button>
+            <Button
+              onClick={() => {
+                setEditing(null);
+                setDraft(EMPTY_DRAFT);
+                setError(null);
+                setOpen(true);
+              }}
+            >
+              <Plus aria-hidden="true" />
+              New policy
+            </Button>
+          </div>
         }
       />
 

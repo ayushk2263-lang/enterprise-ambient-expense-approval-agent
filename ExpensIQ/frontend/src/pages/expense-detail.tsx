@@ -28,6 +28,12 @@ export function ExpenseDetailPage() {
     enabled: Boolean(expenseId),
   });
 
+  const riskFlags = useQuery({
+    queryKey: ["expenses", "risk-flags", expenseId],
+    queryFn: () => expenseApi.riskFlags(expenseId),
+    enabled: Boolean(expenseId),
+  });
+
   const approval = useQuery({
     queryKey: ["approvals", "for-expense", expense.data?.current_approval_request_id],
     queryFn: () => approvalApi.get(expense.data!.current_approval_request_id!),
@@ -224,6 +230,26 @@ export function ExpenseDetailPage() {
               <p className="mt-2 text-sm text-muted-foreground">
                 No open approval stage for this expense.
               </p>
+            )}
+          </Card>
+
+          <Card>
+            <h3 className="text-sm font-semibold">Risk flags</h3>
+            {riskFlags.isPending ? (
+              <p className="mt-2 text-sm text-muted-foreground">Loading…</p>
+            ) : riskFlags.isError ? (
+              <p className="mt-2 text-sm text-muted-foreground">Risk flags unavailable.</p>
+            ) : riskFlags.data && riskFlags.data.length > 0 ? (
+              <ul className="mt-3 space-y-2">
+                {riskFlags.data.map((flag) => (
+                  <li key={flag.id} className="rounded-md border border-border p-2 text-sm">
+                    <p className="font-medium">{flag.flag_type.replace(/_/g, " ")}</p>
+                    <p className="text-xs text-muted-foreground">{flag.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">No risk flags.</p>
             )}
           </Card>
 

@@ -70,7 +70,7 @@ class ReceiptRead(ORMModel):
     content_type: str
     byte_size: int
     sha256: str
-    scan_status: str = "clean"
+    scan_status: str = "pending"
     scan_detail: str | None = None
     created_at: datetime
     download_url: str | None = None
@@ -147,3 +147,14 @@ class ExpenseTotals(BaseModel):
     currency: str
     total_amount: Decimal
     expense_count: int
+
+
+class RiskFlagRead(BaseModel):
+    id: uuid.UUID
+    expense_id: uuid.UUID
+    flag_type: str
+    severity: str
+    reason: str
+    related_expense_id: uuid.UUID | None = None
+    detector: str
+    detected_at: datetime
