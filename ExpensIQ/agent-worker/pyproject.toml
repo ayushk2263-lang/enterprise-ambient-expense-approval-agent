@@ -1,0 +1,46 @@
+[project]
+name = "expensiq-agent-worker"
+version = "0.1.0"
+description = "ExpensIQ agent-worker: runs the existing ADK expense agent with durable PostgreSQL session state"
+# Matches the original agent's own constraint (pyproject.toml: >=3.11,<3.14).
+requires-python = ">=3.11,<3.14"
+
+dependencies = [
+    # Pinned to the exact version resolved in the original repository's uv.lock.
+    # The agent's graph API (Workflow, node, RequestInput, Context.resume_inputs)
+    # is version-sensitive: upgrades must be deliberate and re-tested.
+    "google-adk[db]==2.3.0",
+    # DatabaseSessionService requirements (the `db` extra does not pull the driver).
+    "asyncpg>=0.30,<1.0",
+    "greenlet>=3.0,<4.0",
+    "sqlalchemy[asyncio]>=2.0.36,<2.1",
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.32,<1.0",
+    "pydantic>=2.9,<3.0",
+    "pydantic-settings>=2.6,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "pytest-asyncio>=0.24,<1.0",
+    "httpx>=0.27,<1.0",
+    "ruff>=0.7,<1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["agent_worker"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["agent_worker"]

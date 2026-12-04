@@ -1,0 +1,58 @@
+# ExpensIQ-local ignore rules.
+#
+# The repository root .gitignore contains unanchored rules (build/, dist/, lib/,
+# var/, lib64/, parts/, target/) that match *any* nested directory of those
+# names. Those rules are not edited — this file sits deeper and therefore takes
+# precedence for paths under ExpensIQ/ only.
+
+# --- Re-inclusions required by the ExpensIQ layout -------------------------
+# `frontend/src/lib` was hidden by the root `lib/` rule in Phase 2. Keep it
+# tracked, and keep watching for new collisions with build/, dist/, var/.
+!frontend/src/lib/
+!frontend/src/lib/**
+
+# --- Secrets and local environment ----------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Python -----------------------------------------------------------------
+backend/.venv/
+agent-worker/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Node / frontend --------------------------------------------------------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# --- Runtime state ----------------------------------------------------------
+# Receipt uploads and other generated data must never be committed.
+var/
+backend/var/
+*.log
+
+# --- Local database ---------------------------------------------------------
+postgres-data/
+pgdata/
+*.sqlite3
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,135 @@
+# ExpensIQ — production Compose definition (single host / reference topology).
+#
+#   docker compose -f infra/docker-compose.prod.yml up -d --build
+#
+# Differences from the development stack:
+#   * no bind mounts (images are immutable),
+#   * prod build targets (no reload, JSON logs, nginx serving the built SPA),
+#   * PostgreSQL and the API are not published on the host,
+#   * restart policies and health checks are mandatory,
+#   * secrets come from the deployment environment, never from a committed file.
+#
+# Every value below that the production settings validators require is set
+# explicitly: COOKIE_SECURE, a shared RATE_LIMIT_BACKEND (redis), receipt
+# scanning, push authentication and AGENT_WORKER_SECRET. Without them the API
+# refuses to start — which is the point, but it must not happen by accident here.
+#
+# The agent-worker is a separate deployment (it needs the model credentials and
+# the read-only original agent source). The API reaches it over the internal
+# network; until it is deployed, assessments fail closed and expenses route to a
+# human approver instead of being auto-approved.
+#
+# TRUSTED_PROXIES covers the Docker bridge networks so the API derives the real
+# client address from X-Forwarded-For instead of treating every request as the
+# nginx container (which would collapse all rate-limit buckets into one).
+
+name: expensiq-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-expensiq}
+      POSTGRES_USER: ${POSTGRES_USER:-expensiq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # No persistence: the limiter is a sliding window that is harmless to lose.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../infra/api.Dockerfile
+      target: prod
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-expensiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-expensiq}
+      ENVIRONMENT: production
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must list the public web origin}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?TRUSTED_HOSTS must list the public hostnames}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: json
+      DOCS_ENABLED: "false"
+      # Shared limiter: the in-memory backend is refused in production because it
+      # cannot enforce a limit across replicas.
+      RATE_LIMIT_ENABLED: "true"
+      RATE_LIMIT_BACKEND: redis
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RECEIPT_SCANNING_BACKEND: ${RECEIPT_SCANNING_BACKEND:-local}
+      RECEIPT_SCANNING_REQUIRED: "true"
+      PII_REDACTION_ENABLED: "true"
+      PUBSUB_PUSH_REQUIRE_AUTH: "true"
+      PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-}
+      PUBSUB_PUSH_AUDIENCE: ${PUBSUB_PUSH_AUDIENCE:-}
+      PUBSUB_PUSH_SERVICE_ACCOUNT: ${PUBSUB_PUSH_SERVICE_ACCOUNT:-}
+      PUBSUB_PUSH_SECRET: ${PUBSUB_PUSH_SECRET:-}
+      # The agent-worker runs elsewhere and owns the model credentials; the API
+      # never receives them. The shared secret authenticates the only call path.
+      AGENT_CLIENT: ${AGENT_CLIENT:-tier_b}
+      AGENT_WORKER_URL: ${AGENT_WORKER_URL:-http://agent-worker:8100}
+      AGENT_WORKER_SECRET: ${AGENT_WORKER_SECRET:?AGENT_WORKER_SECRET (>=32 chars) is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          try:
+              with urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health/ready", timeout=5) as r:
+                  sys.exit(0 if r.status == 200 else 1)
+          except Exception:
+              sys.exit(1)
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+      target: prod
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: expensiq_prod_pgdata

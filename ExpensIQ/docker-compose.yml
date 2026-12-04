@@ -1,0 +1,166 @@
+# ExpensIQ — development stack.
+#
+#   cp .env.example .env      # then set POSTGRES_PASSWORD and JWT_SECRET
+#   docker compose up --build
+#
+# Services: web (5173) -> api (8000) -> postgres (5432, loopback only).
+# The agent-worker is opt-in via `--profile agent` and runs preflight only.
+#
+# Values are interpolated from ExpensIQ/.env; container-internal hostnames are
+# overridden explicitly so the same .env works for local (non-Docker) runs.
+
+name: expensiq
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-expensiq}
+      POSTGRES_USER: ${POSTGRES_USER:-expensiq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - copy .env.example to .env}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the expensiq and adk schemas once, on first init only.
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  # Shared rate-limit backend. Enable with `--profile redis` and set
+  # RATE_LIMIT_BACKEND=redis + REDIS_URL=redis://redis:6379/0 in .env.
+  redis:
+    profiles: ["redis"]
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: ../infra/api.Dockerfile
+      target: dev
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-expensiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-expensiq}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # The Vite dev server proxies /api, so the API must trust the Docker bridge
+      # networks to read X-Forwarded-For; otherwise every client shares one
+      # rate-limit bucket (the proxy's address).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-console}
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      AGENT_CLIENT: ${AGENT_CLIENT:-tier_b}
+      AGENT_WORKER_URL: ${AGENT_WORKER_URL:-http://agent-worker:8100}
+      AGENT_WORKER_SECRET: ${AGENT_WORKER_SECRET:-}
+      PUBSUB_PROJECT_ID: ${PUBSUB_PROJECT_ID:-}
+      PUBSUB_PUSH_AUDIENCE: ${PUBSUB_PUSH_AUDIENCE:-}
+      PUBSUB_PUSH_SERVICE_ACCOUNT: ${PUBSUB_PUSH_SERVICE_ACCOUNT:-}
+      PUBSUB_PUSH_SECRET: ${PUBSUB_PUSH_SECRET:-}
+      PUBSUB_PUSH_REQUIRE_AUTH: ${PUBSUB_PUSH_REQUIRE_AUTH:-true}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-memory}
+      REDIS_URL: ${REDIS_URL:-}
+      REFRESH_TOKEN_RETENTION_DAYS: ${REFRESH_TOKEN_RETENTION_DAYS:-30}
+      AGENT_SESSION_RETENTION_DAYS: ${AGENT_SESSION_RETENTION_DAYS:-90}
+      PII_REDACTION_ENABLED: ${PII_REDACTION_ENABLED:-true}
+      RECEIPT_SCANNING_BACKEND: ${RECEIPT_SCANNING_BACKEND:-local}
+      RECEIPT_SCANNING_REQUIRED: ${RECEIPT_SCANNING_REQUIRED:-true}
+    volumes:
+      - ./backend/app:/app/app:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          try:
+              with urllib.request.urlopen("http://127.0.0.1:8000/api/v1/health", timeout=3) as r:
+                  sys.exit(0 if r.status == 200 else 1)
+          except Exception:
+              sys.exit(1)
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+      target: dev
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_APP_NAME: ${VITE_APP_NAME:-ExpensIQ}
+      VITE_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./frontend/src:/app/src:ro
+      - ./frontend/index.html:/app/index.html:ro
+    ports:
+      - "5173:5173"
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # Opt-in (docker compose --profile agent ...). Preflight only in Phase 3.
+  agent-worker:
+    profiles: ["agent"]
+    build:
+      context: .
+      dockerfile: infra/worker.Dockerfile
+    environment:
+      AGENT_SESSION_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-expensiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-expensiq}
+      ADK_SCHEMA: ${ADK_SCHEMA:-adk}
+      ORIGINAL_AGENT_ROOT: /original
+      # Makes the agent's internal auto-approve branch unreachable so only an
+      # ExpensIQ policy can authorize automated approval (docs/DEVELOPMENT.md §7).
+      EXPENSE_THRESHOLD: ${EXPENSE_THRESHOLD:-0.0}
+      GOOGLE_GENAI_USE_VERTEXAI: ${GOOGLE_GENAI_USE_VERTEXAI:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      AGENT_MAX_CONCURRENT_RUNS: ${AGENT_MAX_CONCURRENT_RUNS:-5}
+      AGENT_WORKER_SECRET: ${AGENT_WORKER_SECRET:-}
+    volumes:
+      # The ORIGINAL agent, unmodified, read-only.
+      - ../expense_agent:/original/expense_agent:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "agent_worker", "preflight"]
+    restart: "no"
+
+volumes:
+  pgdata:
+    name: expensiq_pgdata
