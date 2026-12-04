@@ -76,6 +76,14 @@ export const expenseApi = {
   cancel: (id: string, reason?: string) =>
     api.post<Expense>(`/expenses/${id}/cancel${queryString({ reason })}`),
   uploadReceipt: (expenseId: string, file: File) => {
+    // Keep in sync with backend UPLOAD_MAX_BYTES (4 MB for the Vercel proxy path).
+    // Multipart overhead is a few KB, so a 4 MB file stays under Vercel's ~4.5 MB limit.
+    const MAX_RECEIPT_BYTES = 4 * 1024 * 1024;
+    if (file.size > MAX_RECEIPT_BYTES) {
+      throw new Error(
+        `Receipt exceeds the ${MAX_RECEIPT_BYTES} byte limit (${file.size} bytes).`,
+      );
+    }
     const form = new FormData();
     form.append("file", file);
     return api.post<Receipt>(`/expenses/${expenseId}/receipts`, form);

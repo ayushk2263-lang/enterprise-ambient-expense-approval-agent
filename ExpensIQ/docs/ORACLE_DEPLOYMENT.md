@@ -292,10 +292,14 @@ authorization.**
 ## 10. Vercel Hobby same-origin proxy compatibility (investigation result)
 
 Verified against Vercel Hobby docs (Dec 2026):
-- **Proxied request timeout: 120 s** for rewrites to external origins. Agent runs
-  (`AGENT_RUN_TIMEOUT_SECONDS`) must stay ≤ ~90 s to leave margin; otherwise the
-  proxy returns 504 and the run is lost. Set `AGENT_WORKER_TIMEOUT_SECONDS=90`
-  in the worker env when using the Vercel proxy.
+- **Proxied request timeout: 120 s** for rewrites to external origins. The worker's
+  internal `agent_run_timeout_seconds` is preserved at its 120 s default (do NOT
+  reduce it for the proxy); instead, the 120 s ceiling applies to the synchronous
+  `/v1/assess` call that the backend makes to the worker. Typical assessments
+  complete in seconds; a run that exceeds 120 s returns 504 through Vercel and
+  is marked failed with retry/backoff. Background processing and the worker
+  timeout are unchanged. If long-running assessments are expected, use Option B
+  (Caddy same-origin, no proxy ceiling).
 - **Request body size**: Vercel serverless functions cap at 4.5 MB on Hobby.
   External-rewrite bodies are streamed through the router but the documented
   safe limit is ~4.5 MB. Receipt uploads (`UPLOAD_MAX_BYTES`) must be ≤ 4 MB
@@ -314,11 +318,11 @@ Verified against Vercel Hobby docs (Dec 2026):
   works without `SameSite=None`. CSRF double-submit cookie still functions.
 
 Conclusion: Vercel + `/api` rewrite is compatible for auth/cookies/CSRF and is
-the preferred frontend host. Two adjustments required for the proxy path:
-  1. `UPLOAD_MAX_BYTES=4194304` (≤ 4 MB).
-  2. `AGENT_WORKER_TIMEOUT_SECONDS=90`.
-If those limits are unacceptable, host the frontend on Oracle via Caddy
-(same-origin, no body/timeout limits) — configs already provided.
+the preferred frontend host. One adjustment required for the proxy path:
+  1. `UPLOAD_MAX_BYTES=4194304` (≤ 4 MB) to fit Vercel's request-body limit.
+The worker timeout is preserved (120 s). If the body/timeout limits are
+unacceptable, host the frontend on Oracle via Caddy (same-origin, no body or
+proxy timeout limits) — configs already provided (Option B).
 
 ## 7. Verification checklist (run against the LIVE deployment)
 
